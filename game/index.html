@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When the Mountain Calls — An ASCII Roguelike</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e;
+    --accent: #e3b341; --player: #ffd60a; --creature: #ff7b72; --beast: #ff9e64;
+    --gear: #7ee787; --quest: #ffdf5d; --hazard: #ffa657; --ice: #79c0ff;
+    --bridge: #d2a679; --exit: #f0f6fc; --wall: #6e7681; --floor: #9da7b3; --tree: #3fb950;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
+    font-family: "Courier New", Courier, monospace; }
+  body { padding: 14px 18px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+    border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  header h1 { font-size: 22px; margin: 0; letter-spacing: 2px; color: var(--accent); }
+  header .hud { display: flex; gap: 18px; font-size: 15px; font-weight: bold; flex-wrap: wrap; }
+  #hud-hp { color: var(--gear); }
+  main { display: flex; gap: 16px; align-items: flex-start; }
+  #map-wrap { flex: 0 0 auto; }
+  #map { margin: 0; font-size: 20px; line-height: 1.12; letter-spacing: 0;
+    background: #010409; border: 1px solid var(--border); padding: 6px 8px; }
+  aside { flex: 1 1 300px; min-width: 280px; background: var(--panel); border: 1px solid var(--border);
+    padding: 12px 14px; font-size: 15px; line-height: 1.45; }
+  aside h2 { font-size: 13px; letter-spacing: 2px; color: var(--muted); margin: 12px 0 2px; }
+  aside h2:first-child { margin-top: 0; }
+  aside p { margin: 0; }
+  #panel-quest { color: var(--quest); font-weight: bold; }
+  #panel-clue { color: #a5d6ff; }
+  #panel-gear { color: var(--gear); }
+  #log { margin-top: 4px; }
+  #log div { margin-bottom: 3px; }
+  .log-good { color: var(--gear); } .log-bad { color: var(--creature); } .log-info { color: #a5d6ff; }
+  #banner { display: none; margin: 10px 0 0; padding: 8px 12px; background: #3d1a12; color: #ffb59e;
+    border: 1px solid #ff7b72; font-weight: bold; font-size: 15px; text-align: center; }
+  footer { margin-top: 10px; color: var(--muted); font-size: 14px; }
+  footer b { color: var(--text); }
+  /* map colours */
+  .c-wall { color: var(--wall); } .c-floor { color: var(--floor); } .c-grass { color: #4c6b4f; } .c-tree { color: var(--tree); }
+  .c-boulder { color: var(--wall); } .c-hazard { color: var(--hazard); font-weight: bold; }
+  .c-ice { color: var(--ice); } .c-bridge { color: var(--bridge); font-weight: bold; }
+  .c-chasm { color: #010409; } .c-exit { color: var(--exit); font-weight: bold; }
+  .c-player { color: var(--player); font-weight: bold; }
+  .c-quest { color: var(--quest); font-weight: bold; }
+  .c-beast { color: var(--beast); font-weight: bold; }
+  .c-creature { color: var(--creature); font-weight: bold; }
+  .c-gear { color: var(--gear); font-weight: bold; }
+  .c-fog { color: #21262d; }
+  /* encounter modal */
+  #choices { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(680px, 92vw); background: #1c2128; border: 2px solid var(--creature);
+    padding: 16px 18px; z-index: 30; box-shadow: 0 12px 40px rgba(0,0,0,.7); }
+  .enc-title { font-size: 19px; font-weight: bold; color: var(--creature); margin-bottom: 10px; }
+  .choice { display: block; width: 100%; text-align: left; background: #21262d; color: var(--text);
+    border: 1px solid var(--border); font: inherit; font-size: 15px; padding: 8px 10px; margin-bottom: 6px;
+    cursor: pointer; }
+  .choice:hover { border-color: var(--accent); background: #2d333b; }
+  .choice b { display: block; }
+  .choice span { color: var(--muted); font-size: 14px; }
+  .enc-hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  /* overlays */
+  .overlay { display: none; position: fixed; inset: 0; z-index: 40; align-items: center; justify-content: center;
+    background: rgba(1, 4, 9, 0.82); }
+  .overlay .card { width: min(700px, 92vw); background: #0d1117; border: 2px solid var(--accent);
+    padding: 26px 30px; text-align: center; }
+  .overlay .card h1 { margin: 0 0 4px; font-size: 34px; letter-spacing: 4px; color: var(--accent); }
+  .overlay .card h2 { margin: 0 0 14px; font-size: 15px; letter-spacing: 3px; color: var(--muted); font-weight: normal; }
+  .overlay .card p { font-size: 16px; line-height: 1.55; margin: 10px 0; }
+  .overlay .card .quest-line { color: var(--quest); font-weight: bold; }
+  .overlay .card .clue-line { color: #a5d6ff; }
+  .overlay .card .keys { color: var(--muted); font-size: 14px; }
+  .overlay .card .credits { color: var(--muted); font-size: 13px; margin-top: 16px; }
+  .overlay .card .go { display: inline-block; margin-top: 12px; padding: 8px 22px; border: 1px solid var(--accent);
+    color: var(--accent); font-weight: bold; cursor: pointer; }
+  #end-head { font-size: 30px; }
+  .end-victory { color: var(--gear); } .end-defeat { color: var(--creature); }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>WHEN THE MOUNTAIN CALLS</h1>
+  <div class="hud">
+    <span id="hud-seed">SEED 1</span>
+    <span id="hud-region">REGION 1 / 9</span>
+    <span id="hud-hp">HP 20/20</span>
+    <span id="hud-turns">TURN 0</span>
+  </div>
+</header>
+<main>
+  <div id="map-wrap"><pre id="map" aria-label="The mountain pass, drawn in ASCII"></pre></div>
+  <aside aria-label="Quest panel">
+    <h2>QUEST</h2>
+    <p id="panel-quest">—</p>
+    <h2>CLUE — TRUE, FOLLOW IT</h2>
+    <p id="panel-clue">—</p>
+    <h2>GEAR CARRIED</h2>
+    <p id="panel-gear">— none yet —</p>
+    <h2>REGIONS VISITED</h2>
+    <p id="panel-regions">1</p>
+    <h2>WHERE YOU STAND</h2>
+    <p id="panel-phase">CLIMB — follow the clue</p>
+    <h2>LOG</h2>
+    <div id="log"></div>
+  </aside>
+</main>
+<div id="banner">!!! THE PASS HAS CHANGED — THE BRIDGE IS DOWN, THE STORM HAS DOUBLED, NEW CREATURES STIR. WALK BACK TO THE TRAILHEAD. !!!</div>
+<div id="choices" role="dialog" aria-label="Encounter choices"></div>
+<div id="overlay-title" class="overlay">
+  <div class="card">
+    <h1>WHEN THE MOUNTAIN CALLS</h1>
+    <h2>AN ASCII ROGUELIKE &middot; NINE REGIONS &middot; ONE QUEST</h2>
+    <p class="quest-line" id="title-quest"></p>
+    <p class="clue-line" id="title-clue"></p>
+    <p id="title-seed"></p>
+    <p class="keys">Arrows / WASD — move &nbsp;·&nbsp; X — act &nbsp;·&nbsp; 1–6 — choose in an encounter<br>
+    Gear gates danger: rope for the bridge, ice-axe for the ice, lantern for the dark, torch for the wolves.<br>
+    Finish the quest, then walk the changed pass back home. Death ends the run.</p>
+    <span class="go">PRESS ENTER OR CLICK TO CLIMB</span>
+    <p class="credits">All ASCII drawn in code — no external art assets, no itch.io art used. An original roguelike, not a fork or port.</p>
+  </div>
+</div>
+<div id="overlay-end" class="overlay">
+  <div class="card">
+    <h1 id="end-head">VICTORY</h1>
+    <p id="end-cause"></p>
+    <p id="end-stats"></p>
+    <p class="keys">The mountain remembers every run. Press R to climb the same seed again, N for a new seed.</p>
+    <span class="go" data-restart>CLIMB AGAIN (R)</span>
+    <p class="credits">All ASCII drawn in code — no external art assets, no itch.io art used. An original roguelike, not a fork or port.</p>
+  </div>
+</div>
+<footer><b>Arrows/WASD</b> move &nbsp;·&nbsp; <b>X</b> act &nbsp;·&nbsp; <b>1–6</b> choose &nbsp;·&nbsp; <b>@</b> you &nbsp;·&nbsp; <b>#</b> wall &nbsp;·&nbsp; <b>^</b> rockfall &nbsp;·&nbsp; <b>~</b> ice &nbsp;·&nbsp; <b>=</b> bridge &nbsp;·&nbsp; <b>&lt; &gt;</b> exits</footer>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
